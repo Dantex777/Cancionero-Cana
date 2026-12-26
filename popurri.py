@@ -311,23 +311,23 @@ def show_popurri(st, songs, api, root_key, content_from_notion,
                     "y configura su conexión en Streamlit Secrets.")
         else:
             
-        def actualizar_popurris():
-            try:
-                state["cana_pop_notion_rows"] = notion_list(st, set(song_by_id))
-                state["cana_pop_notion_error"] = ""
-            except PopurriNotionError as err:
-                state["cana_pop_notion_error"] = str(err)
+            def actualizar_popurris():
+                try:
+                    state["cana_pop_notion_rows"] = notion_list(st, set(song_by_id))
+                    state["cana_pop_notion_error"] = ""
+                except PopurriNotionError as err:
+                    state["cana_pop_notion_error"] = str(err)
 
-        # Carga automática al entrar por primera vez
-        if not state.get("cana_pop_notion_load_attempted", False):
-            state["cana_pop_notion_load_attempted"] = True
-            with st.spinner("Cargando repertorios desde Notion..."):
-                actualizar_popurris()
+            # Carga automática al entrar por primera vez
+            if not state.get("cana_pop_notion_load_attempted", False):
+                state["cana_pop_notion_load_attempted"] = True
+                with st.spinner("Cargando repertorios desde Notion..."):
+                    actualizar_popurris()
 
-        # Mantener la actualización manual
-        if st.button("Actualizar lista de popurrís", key="cana_pop_refresh_notion"):
-            with st.spinner("Actualizando repertorios..."):
-                actualizar_popurris()
+            # Mantener la actualización manual
+            if st.button("Actualizar lista de popurrís", key="cana_pop_refresh_notion"):
+                with st.spinner("Actualizando repertorios..."):
+                    actualizar_popurris()
 
 
             if state.get("cana_pop_notion_error"):

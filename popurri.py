@@ -10,6 +10,7 @@ import uuid
 
 from musica import CSS, FLATS, PREFERRED, SHARPS, pitch_class, render_song
 from cana_interactions import render_autoscroll_song
+from cana_deeplinks import notion_id, set_route
 
 MAX_SONGS = 30
 KEYS = SHARPS + [note + "m" for note in SHARPS]
@@ -51,6 +52,22 @@ def show_popurri(st, songs, api, root_key, content_from_notion,
     state.setdefault("cana_pop_target", "Bm")
     state.setdefault("cana_pop_title", "Popurrí de alabanzas")
     state.setdefault("cana_pop_revision", 0)
+
+    def restore_saved_row(row):
+        """Restaura una copia guardada sin cambiar los datos originales de Notion."""
+        data = row["data"]
+        state["cana_pop_items"] = [
+            {"song_id": item["song_id"], "steps": int(item["steps"]),
+             "uid": uuid.uuid4().hex}
+            for item in data["songs"]
+        ]
+        state["cana_pop_mode"] = "Personalizado"
+        state["cana_pop_title"] = data["name"]
+        state["cana_pop_target"] = (
+            data["target"] if data["target"] in KEYS else "Bm")
+        state["cana_pop_selected_notion"] = row["id"]
+        set_route(st.query_params, "popurri", row["id"])
+
 
     # Nunca mantengas referencias a cantos borrados de Notion.
     state["cana_pop_items"] = [
@@ -335,6 +352,24 @@ def show_popurri(st, songs, api, root_key, content_from_notion,
 
             rows = state.get("cana_pop_notion_rows", [])
             by_saved_id = {row["id"]: row for row in rows}
+
+            # Recupera el popurrí enlazado, solamente al comenzar una nueva
+            # sesión. No sobrescribe modificaciones que el músico haga después.
+            pending = state.pop("cana_restore_popurri_id", None)
+            if pending:
+                found = next((
+                    row for row in rows
+                    if notion_id(row["id"]) == pending
+                ), None)
+                if found:
+                    restore_saved_row(found)
+                    st.info("Popurrí recuperado automáticamente desde Notion.")
+                else:
+                    st.warning(
+                        "El enlace apunta a un repertorio que no está disponible. "
+                        "Puedes seleccionar otro desde la lista."
+                    )
+                    set_route(st.query_params)
             selected = st.selectbox(
                 "Repertorio guardado", list(by_saved_id), index=None,
                 format_func=lambda item_id: by_saved_id[item_id]["name"],
@@ -346,16 +381,7 @@ def show_popurri(st, songs, api, root_key, content_from_notion,
                 saved_id = state.get("cana_pop_selected_notion")
                 if saved_id not in by_saved_id:
                     return
-                data = by_saved_id[saved_id]["data"]
-                state["cana_pop_items"] = [
-                    {"song_id": row["song_id"], "steps": int(row["steps"]),
-                     "uid": uuid.uuid4().hex}
-                    for row in data["songs"]
-                ]
-                state["cana_pop_mode"] = "Personalizado"
-                state["cana_pop_title"] = data["name"]
-                state["cana_pop_target"] = (
-                    data["target"] if data["target"] in KEYS else "Bm")
+                restore_saved_row(by_saved_id[saved_id])
 
             st.button("Abrir repertorio", on_click=load_notion_popurri,
                       disabled=not selected)
@@ -372,6 +398,9 @@ def show_popurri(st, songs, api, root_key, content_from_notion,
                         try:
                             link = notion_save(st, saved, set(song_by_id))
                             st.success("Popurrí guardado en Notion.")
+                            # El nuevo repertorio ya puede restaurarse con este enlace.
+                            # No escribir URLs hasta comprobar el ID creado: refrescamos
+                            # la lista y buscamos el registro correspondiente.
                             if link:
                                 st.link_button("Ver en Notion",link)
                             state["cana_pop_notion_rows"] = notion_list(

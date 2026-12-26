@@ -1,4 +1,4 @@
-"""Cancionero Caná v0.5.2: selector de títulos sin tildes."""
+"""Cancionero Caná v0.5.3 beta: recuperación del visor mediante URL."""
 from pathlib import Path
 import html
 import os
@@ -12,6 +12,7 @@ from streamlit_searchbox import st_searchbox
 from musica import CSS, music_from_blocks, render_song, pitch_class, PREFERRED, SHARPS, FLATS
 from cana_interactions import render_autoscroll_song, sidebar_helper_html
 from buscador_cana import search_song_options
+from cana_deeplinks import read_route, set_route
 
 st.set_page_config(page_title='Cancionero Caná', page_icon='🎶', layout='wide',
                    initial_sidebar_state='collapsed')
@@ -392,18 +393,37 @@ if 'cana_close_sidebar_token' not in st.session_state:
 if 'cana_popurri_view' not in st.session_state:
     st.session_state['cana_popurri_view'] = False
 
+# Solo la primera ejecución de cada nueva sesión debe restaurar el enlace.
+# En reruns internos, el estado actual de Streamlit sigue siendo el correcto.
+if not st.session_state.get('cana_route_initialized', False):
+    st.session_state['cana_route_initialized'] = True
+    kind, link_id = read_route(st.query_params)
+    all_songs = {song['id'].replace('-', '').lower(): song['id'] for song in songs}
+    if kind == 'canto' and link_id and link_id.replace('-', '') in all_songs:
+        st.session_state['cana_active_song'] = all_songs[link_id.replace('-', '')]
+        st.session_state['cana_category'] = 'Todas'
+    elif kind == 'popurri' and link_id:
+        st.session_state['cana_popurri_view'] = True
+        st.session_state['cana_restore_popurri_id'] = link_id
+    elif kind is None or kind == 'canto':
+        # No conservar enlaces malformados, ambiguos ni a canciones borradas.
+        set_route(st.query_params)
+
+
 
 def show_catalogue():
     """Abre una lista opcional, sin modificar la canción elegida."""
     st.session_state['cana_catalog_view'] = True
     st.session_state['cana_popurri_view'] = False
     st.session_state['cana_close_sidebar_token'] += 1
+    set_route(st.query_params)
 
 
 def hide_catalogue():
     """Regresa a la canción que estaba abierta."""
     st.session_state['cana_catalog_view'] = False
     st.session_state['cana_close_sidebar_token'] += 1
+    set_route(st.query_params, 'canto', st.session_state.get('cana_active_song'))
 
 
 def choose_song(song_id: str):
@@ -414,17 +434,21 @@ def choose_song(song_id: str):
     st.session_state['cana_search_query'] = ''
     st.session_state['cana_picker_revision'] += 1
     st.session_state['cana_close_sidebar_token'] += 1
+    set_route(st.query_params, 'canto', song_id)
 
 
 def show_popurri():
     st.session_state['cana_popurri_view'] = True
     st.session_state['cana_catalog_view'] = False
     st.session_state['cana_close_sidebar_token'] += 1
+    # Al abrir el editor sin elegir repertorio, no afirmar que está guardado.
+    set_route(st.query_params)
 
 
 def hide_popurri():
     st.session_state['cana_popurri_view'] = False
     st.session_state['cana_close_sidebar_token'] += 1
+    set_route(st.query_params, 'canto', st.session_state.get('cana_active_song'))
 
 
 with st.sidebar:
@@ -600,7 +624,7 @@ if st.session_state['cana_popurri_view']:
               on_click=hide_popurri)
     render_popurri(st, songs, api, root_key, content_from_notion,
                    show_chords, font_size, notation_code, prevent_overlap, font_code)
-    st.caption('Cancionero Caná · v0.5.2 · Modo Popurrí')
+    st.caption('Cancionero Caná · v0.5.3 beta · Modo Popurrí')
     st.stop()
 
 # Vista alternativa opcional: biblioteca de títulos, sin cambiar de aplicación.
@@ -667,7 +691,7 @@ if st.session_state['cana_catalog_view']:
                     excerpt = search_preview(entry, '', max_chars=135)
                     st.markdown('<div class="cana-catalogue-preview">' +
                                 html.escape(excerpt) + '</div>', unsafe_allow_html=True)
-    st.caption('Cancionero Caná · v0.5.2 · Modo Popurrí y Auto Scroll')
+    st.caption('Cancionero Caná · v0.5.3 beta · Modo Popurrí y Auto Scroll')
     st.stop()
 
 # Vista musical normal: sin listas que empujen el canto hacia abajo.
@@ -676,7 +700,7 @@ if not ids:
     st.stop()
 if not st.session_state['cana_active_song']:
     st.info('Elige tu canción en el menú lateral para comenzar.')
-    st.caption('Cancionero Caná · v0.5.2 · Modo Popurrí')
+    st.caption('Cancionero Caná · v0.5.3 beta · Modo Popurrí')
     st.stop()
 current = by_id[st.session_state['cana_active_song']]
 title = api.song_title(current)
@@ -775,4 +799,4 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-st.caption('Cancionero Caná · v0.5.2 · Modo Popurrí y Auto Scroll')
+st.caption('Cancionero Caná · v0.5.3 beta · Modo Popurrí y Auto Scroll')

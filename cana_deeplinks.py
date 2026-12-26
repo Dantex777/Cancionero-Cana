@@ -38,3 +38,26 @@ def set_route(params, kind=None, identifier=None):
             del params[key]
     if valid and params.get(kind) != valid:
         params[kind] = valid
+
+
+def matching_saved_popurri(current, rows, selected_id):
+    """Devuelve un enlace solo si el repertorio coincide con la copia de Notion.
+
+    Cambios locales en orden, acordes, título o modo invalidan el enlace;
+    de lo contrario, un reinicio mostraría la versión anterior a esos cambios.
+    """
+    if not isinstance(current, dict) or current.get("mode") != "Personalizado":
+        return None
+    selected = notion_id(selected_id)
+    if not selected:
+        return None
+    fields = ("name", "target", "songs")
+    for row in rows:
+        if not isinstance(row, dict) or notion_id(row.get("id")) != selected:
+            continue
+        stored = row.get("data")
+        if isinstance(stored, dict) and all(
+            current.get(field) == stored.get(field) for field in fields
+        ):
+            return selected
+    return None

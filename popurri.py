@@ -68,6 +68,39 @@ def show_popurri(st, songs, api, root_key, content_from_notion,
         state["cana_pop_selected_notion"] = row["id"]
         set_route(st.query_params, "popurri", row["id"])
 
+    # Restaurar antes de instanciar los widgets (nombre, modo, tonalidad).
+    # Streamlit no permite asignar st.session_state de un widget ya creado.
+    pending = state.pop("cana_restore_popurri_id", None)
+    if pending:
+        from popurri_notion import (
+            configured as notion_ready, list_saved as notion_list,
+            PopurriNotionError,
+        )
+        if notion_ready(st):
+            try:
+                rows = notion_list(st, set(song_by_id))
+                state["cana_pop_notion_rows"] = rows
+                state["cana_pop_notion_load_attempted"] = True
+                state["cana_pop_notion_error"] = ""
+                match = next(
+                    (row for row in rows if notion_id(row["id"]) == pending),
+                    None,
+                )
+                if match:
+                    restore_saved_row(match)
+                    state["cana_pop_restore_notice"] = "success"
+                else:
+                    state["cana_pop_restore_notice"] = "missing"
+                    set_route(st.query_params)
+            except (PopurriNotionError, ValueError):
+                state["cana_pop_restore_notice"] = "error"
+                state["cana_pop_notion_error"] = (
+                    "No fue posible restaurar el repertorio desde Notion. "
+                    "Inténtalo con Actualizar lista de popurrís."
+                )
+        else:
+            state["cana_pop_restore_notice"] = "error"
+            set_route(st.query_params)
 
     # Nunca mantengas referencias a cantos borrados de Notion.
     state["cana_pop_items"] = [
@@ -353,23 +386,16 @@ def show_popurri(st, songs, api, root_key, content_from_notion,
             rows = state.get("cana_pop_notion_rows", [])
             by_saved_id = {row["id"]: row for row in rows}
 
-            # Recupera el popurrí enlazado, solamente al comenzar una nueva
-            # sesión. No sobrescribe modificaciones que el músico haga después.
-            pending = state.pop("cana_restore_popurri_id", None)
-            if pending:
-                found = next((
-                    row for row in rows
-                    if notion_id(row["id"]) == pending
-                ), None)
-                if found:
-                    restore_saved_row(found)
-                    st.info("Popurrí recuperado automáticamente desde Notion.")
-                else:
-                    st.warning(
-                        "El enlace apunta a un repertorio que no está disponible. "
-                        "Puedes seleccionar otro desde la lista."
-                    )
-                    set_route(st.query_params)
+            # Información de la restauración inicial, sin volver a cargarla
+            # en los siguientes reruns del usuario.
+            notice = state.pop("cana_pop_restore_notice", None)
+            if notice == "success":
+                st.success("Popurrí recuperado automáticamente desde Notion.")
+            elif notice == "missing":
+                st.warning(
+                    "El enlace apunta a un repertorio que no está disponible. "
+                    "Puedes seleccionar otro desde la lista."
+                )
             selected = st.selectbox(
                 "Repertorio guardado", list(by_saved_id), index=None,
                 format_func=lambda item_id: by_saved_id[item_id]["name"],

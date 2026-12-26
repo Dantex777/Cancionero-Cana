@@ -10,7 +10,7 @@ import uuid
 
 from musica import CSS, FLATS, PREFERRED, SHARPS, pitch_class, render_song
 from cana_interactions import render_autoscroll_song
-from cana_deeplinks import notion_id, set_route
+from cana_deeplinks import notion_id, set_route, matching_saved_popurri
 
 MAX_SONGS = 30
 KEYS = SHARPS + [note + "m" for note in SHARPS]
@@ -435,6 +435,25 @@ def show_popurri(st, songs, api, root_key, content_from_notion,
                             st.error(str(err))
             else:
                 st.caption("El guardado requiere configurar POPURRIS_ADMIN_PASSWORD.")
+
+            # Sincronizar la URL en CADA ejecución, no solo al pulsar
+            # «Abrir repertorio». De este modo se recuperan sesiones previas
+            # al despliegue y se conserva la ruta tras actualizar el navegador.
+            # Una edición local invalida el enlace hasta guardar de nuevo.
+            if not state.get("cana_pop_notion_error"):
+                linked_id = matching_saved_popurri(
+                    saved, state.get("cana_pop_notion_rows", []),
+                    state.get("cana_pop_selected_notion"),
+                )
+                if linked_id:
+                    set_route(st.query_params, "popurri", linked_id)
+                    st.caption("Enlace permanente activo: puedes copiar la URL "
+                               "para compartir este repertorio.")
+                else:
+                    set_route(st.query_params)
+        # Sin base configurada no podemos garantizar la recuperación por URL.
+        if not notion_ready(st):
+            set_route(st.query_params)
 
     st.divider()
     # Dejamos el lector inmediatamente junto a los controles Auto Scroll:
